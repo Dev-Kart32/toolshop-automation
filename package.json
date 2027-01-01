@@ -1,0 +1,41 @@
+{
+  "name": "toolshop-automation",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+"scripts": {
+  "test": "playwright test",
+  "test:ui": "playwright test --project=ui-*",
+  "test:api": "playwright test --project=api",
+  "report": "playwright show-report",
+  "check": "tsc --noEmit && eslint ."
+},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Dev-Kart32/toolshop-automation.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Dev-Kart32/toolshop-automation/issues"
+  },
+  "homepage": "https://github.com/Dev-Kart32/toolshop-automation#readme",
+  "devDependencies": {
+    "@faker-js/faker": "^10.6.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "dotenv": "^18.0.10",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.3.0",
+    "eslint-plugin-playwright": "^2.12.3",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1",
+    "prettier": "^3.10.3",
+    "typedoc": "^0.23.25",
+    "typescript": "6.0",
+    "typescript-eslint": "^8.79.0",
+    "zod": "^4.6.7"
+  }
+}

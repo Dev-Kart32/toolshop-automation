@@ -1,0 +1,97 @@
+name: Tests
+
+# When it runs
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # Adds a "Run workflow" button
+
+# The pipeline may read the code and nothing else
+permissions:
+  contents: read
+
+# A new push cancels the older run on the same branch
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # Stop a stuck run
+
+    steps:
+      - name: Get our test code
+        uses: actions/checkout@v7
+
+      # ---------- Start Toolshop ----------
+      - name: Allow ARM containers # Toolshop's web image is ARM, the runner is not
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - name: Start Toolshop # cron is left out on purpose
+        run: |
+          git clone --depth 1 https://github.com/testsmith-io/practice-software-testing.git "$RUNNER_TEMP/toolshop"
+          cd "$RUNNER_TEMP/toolshop"
+          docker compose -f docker-compose.prod.yml up -d mariadb laravel-api web angular-ui
+
+      - name: Load the data # Retries until the database is ready
+        run: |
+          cd "$RUNNER_TEMP/toolshop"
+          for i in $(seq 1 30); do
+            if docker compose -f docker-compose.prod.yml exec -T laravel-api php artisan migrate:fresh --seed; then
+              docker compose -f docker-compose.prod.yml exec -T -u root laravel-api chmod -R a+rwX storage bootstrap/cache
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+
+      - name: Wait for the shop and the API
+        run: |
+          timeout 300 bash -c 'until curl -fsS -o /dev/null http://localhost:8091/products; do sleep 5; done'
+          timeout 300 bash -c 'until curl -fsS -o /dev/null http://localhost:4200; do sleep 5; done'
+
+      # ---------- Run the tests ----------
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm # Faster installs on the next run
+
+      - name: Install packages
+        run: npm ci # Exact versions from package-lock.json
+      
+      - name: Check code quality
+        run: npm run check
+
+      - name: Install browsers
+        run: npx playwright install --with-deps
+
+      - name: Run tests
+        run: npm test
+        env:
+          TEST_ENV: ci
+          UI_URL: http://localhost:4200 # Not secret, so it can stay here
+          API_URL: http://localhost:8091
+          CUSTOMER_A_EMAIL: ${{ secrets.CUSTOMER_A_EMAIL }}
+          CUSTOMER_A_PASSWORD: ${{ secrets.CUSTOMER_A_PASSWORD }}
+
+      # ---------- Results ----------
+      - name: Save the report # Also when tests fail, because that is when you need it
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+      - name: Show Toolshop logs
+        if: failure()
+        run: |
+          cd "$RUNNER_TEMP/toolshop"
+          docker compose -f docker-compose.prod.yml logs --tail 50
